@@ -35,6 +35,8 @@ class MainActivity : AppCompatActivity(), TextureView.SurfaceTextureListener {
  private var manual = false
  private var wb = CaptureRequest.CONTROL_AWB_MODE_AUTO
  private var flash = false
+ private var supportedScenes = intArrayOf(CameraCharacteristics.CONTROL_SCENE_MODE_DISABLED)
+ private var selectedScene = CaptureRequest.CONTROL_SCENE_MODE_DISABLED
 
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
@@ -52,7 +54,11 @@ class MainActivity : AppCompatActivity(), TextureView.SurfaceTextureListener {
   root.addView(ScrollView(this).apply { addView(panel) }, LinearLayout.LayoutParams(290,-1))
   status = TextView(this).apply { text="PROCAM X  •  MANUAL CAMERA"; textSize=15f; setTextColor(0xFFD6B36A.toInt()) }
   panel.addView(status)
-  panel.addView(button("AUTO / MANUAL EXPOSURE") { manual=!manual; applySettings(); refreshStatus() })
+  panel.addView(section("SHOOTING MODE"))
+  panel.addView(button("AUTO PHOTO") { selectedScene=CaptureRequest.CONTROL_SCENE_MODE_DISABLED; manual=false; applySettings(); refreshStatus() })
+  panel.addView(button("HDR  •  DEVICE PROCESSING") { selectScene(CaptureRequest.CONTROL_SCENE_MODE_HDR, "HDR") })
+  panel.addView(button("NIGHT  •  DEVICE PROCESSING") { selectScene(CaptureRequest.CONTROL_SCENE_MODE_NIGHT, "Night") })
+  panel.addView(button("MANUAL EXPOSURE") { selectedScene=CaptureRequest.CONTROL_SCENE_MODE_DISABLED; manual=true; applySettings(); refreshStatus() })
   slider(panel,"ISO",50,6400,100) { iso=it; applySettings(); refreshStatus() }
   slider(panel,"SHUTTER SPEED  (1/SEC)",1,1000,100) { shutter=1000000000L/it.coerceAtLeast(1); applySettings(); refreshStatus() }
   slider(panel,"MANUAL FOCUS",0,100,0) { focus=maxFocus*it/100f; applySettings() }
@@ -75,7 +81,12 @@ class MainActivity : AppCompatActivity(), TextureView.SurfaceTextureListener {
    override fun onStopTrackingTouch(s:SeekBar?) {}
   }) })
  }
- private fun refreshStatus() { status.text="PROCAM X  •  ISO "+iso+"  •  1/"+(1000000000L/shutter.coerceAtLeast(1))+"s" }
+ private fun refreshStatus() { val mode=when(selectedScene){CaptureRequest.CONTROL_SCENE_MODE_HDR->"HDR"; CaptureRequest.CONTROL_SCENE_MODE_NIGHT->"NIGHT"; else->if(manual) "MANUAL" else "AUTO"}; status.text="PROCAM X  •  $mode  •  ISO $iso  •  1/"+(1000000000L/shutter.coerceAtLeast(1))+"s" }
+ private fun selectScene(scene:Int, label:String) {
+  if(scene !in supportedScenes) { Toast.makeText(this, "$label mode is not exposed by this camera. Try Auto or Manual.", Toast.LENGTH_LONG).show(); return }
+  selectedScene=scene; manual=false; applySettings(); refreshStatus()
+  Toast.makeText(this, "$label scene processing enabled", Toast.LENGTH_SHORT).show()
+ }
  override fun onRequestPermissionsResult(r:Int,p:Array<out String>,g:IntArray) { super.onRequestPermissionsResult(r,p,g); if(r==5 && g.firstOrNull()==PackageManager.PERMISSION_GRANTED && preview.isAvailable) openCamera() }
  override fun onSurfaceTextureAvailable(s:android.graphics.SurfaceTexture,w:Int,h:Int) { openCamera() }
  override fun onSurfaceTextureSizeChanged(s:android.graphics.SurfaceTexture,w:Int,h:Int) {}
@@ -89,6 +100,7 @@ class MainActivity : AppCompatActivity(), TextureView.SurfaceTextureListener {
    val sr=c.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE); minIso=sr?.lower?:100; maxIso=sr?.upper?:1600; iso=minIso
    val er=c.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE); minExposure=er?.lower?:1000000L; maxExposure=er?.upper?:100000000L; shutter=minExposure.coerceAtMost(10000000L)
    maxFocus=c.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE)?:0f
+   supportedScenes=c.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: intArrayOf(CameraCharacteristics.CONTROL_SCENE_MODE_DISABLED)
    val caps=c.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES)?:intArrayOf()
    manual=CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR in caps
    manager.openCamera(id,object:CameraDevice.StateCallback(){
@@ -115,9 +127,17 @@ class MainActivity : AppCompatActivity(), TextureView.SurfaceTextureListener {
  private fun applySettings() {
   val b=request?:return; val s=session?:return
   try {
-   b.set(CaptureRequest.CONTROL_MODE,CaptureRequest.CONTROL_MODE_AUTO)
    b.set(CaptureRequest.CONTROL_AWB_MODE,wb)
-   if(manual) {
+   if(selectedScene != CaptureRequest.CONTROL_SCENE_MODE_DISABLED) {
+    b.set(CaptureRequest.CONTROL_MODE,CaptureRequest.CONTROL_MODE_USE_SCENE_MODE)
+    b.set(CaptureRequest.CONTROL_SCENE_MODE,selectedScene)
+   } else {
+    b.set(CaptureRequest.CONTROL_MODE,CaptureRequest.CONTROL_MODE_AUTO)
+   }
+   if(selectedScene != CaptureRequest.CONTROL_SCENE_MODE_DISABLED) {
+    b.set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON)
+    b.set(CaptureRequest.CONTROL_AF_MODE,CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE)
+   } else if(manual) {
     b.set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_OFF)
     b.set(CaptureRequest.SENSOR_SENSITIVITY,iso.coerceIn(minIso,maxIso))
     b.set(CaptureRequest.SENSOR_EXPOSURE_TIME,shutter.coerceIn(minExposure,maxExposure))
@@ -142,7 +162,8 @@ class MainActivity : AppCompatActivity(), TextureView.SurfaceTextureListener {
    },handler)
    val b=d.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE).apply {
     addTarget(r.surface); set(CaptureRequest.CONTROL_AWB_MODE,wb)
-    if(manual){ set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_OFF); set(CaptureRequest.SENSOR_SENSITIVITY,iso.coerceIn(minIso,maxIso)); set(CaptureRequest.SENSOR_EXPOSURE_TIME,shutter.coerceIn(minExposure,maxExposure)) } else set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON)
+    if(selectedScene != CaptureRequest.CONTROL_SCENE_MODE_DISABLED) { set(CaptureRequest.CONTROL_MODE,CaptureRequest.CONTROL_MODE_USE_SCENE_MODE); set(CaptureRequest.CONTROL_SCENE_MODE,selectedScene); set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON) }
+    else if(manual){ set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_OFF); set(CaptureRequest.SENSOR_SENSITIVITY,iso.coerceIn(minIso,maxIso)); set(CaptureRequest.SENSOR_EXPOSURE_TIME,shutter.coerceIn(minExposure,maxExposure)) } else set(CaptureRequest.CONTROL_AE_MODE,CaptureRequest.CONTROL_AE_MODE_ON)
    }
    s.capture(b.build(),object:CameraCaptureSession.CaptureCallback(){},handler)
   } catch(e:Exception){ Toast.makeText(this,"Capture failed",Toast.LENGTH_SHORT).show() }
