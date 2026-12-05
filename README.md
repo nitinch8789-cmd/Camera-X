@@ -2,24 +2,22 @@
 
 Android Camera2 manual camera app with an AMOLED dark interface.
 
-## Included in V1
+## V1 features
 - Live rear-camera preview
-- Auto / manual exposure mode
-- ISO control using the device-reported sensitivity range
-- Shutter-speed control using the device-reported exposure-time range
-- Manual focus distance when supported by the lens
+- Auto and manual exposure controls
+- ISO and shutter-speed controls using device-reported ranges
+- Manual focus distance when supported
 - Auto, Daylight and Cloudy white balance
 - Flash toggle
-- JPEG photo capture saved to DCIM/ProCamX
-- Landscape pro-control panel
+- JPEG capture saved to DCIM/ProCamX
+
+## HDR and Night scene modes
+The app now exposes **HDR** and **Night** shooting modes only when the active camera reports those Camera2 scene modes through `CONTROL_AVAILABLE_SCENE_MODES`. When available, the app requests the camera vendor's built-in scene processing for both preview and still capture. If the camera does not expose a mode, the app reports that it is unavailable instead of pretending to apply it.
+
+These are OEM/device scene modes, not Google's proprietary Pixel HDR+ or Night Sight algorithms. This release does not implement computational multi-frame fusion, RAW/DNG, histogram, zebra, focus peaking, or video recording.
 
 ## Build APK
-Open the Actions tab, select **Android Debug APK**, then download the **ProCam-X-debug** artifact from a successful run.
+Open Actions → Android Debug APK → latest successful run → download the **ProCam-X-debug** artifact.
 
 ## Hardware compatibility
-True manual ISO and shutter require Camera2 MANUAL_SENSOR support. Manual focus requires a focus-capable lens. Controls are clamped to reported hardware ranges.
-
-## Planned next features
-RAW/DNG, histogram, zebra exposure warnings, focus peaking, video recording, lens switching, exposure compensation dial, and a gallery.
-
-This is an initial V1 implementation. Build and test on a physical Android device before relying on it for photography.
+Manual ISO/shutter require Camera2 MANUAL_SENSOR support. Manual focus requires a focus-capable lens. HDR/Night availability varies by camera and manufacturer. Test on a physical Android device.
